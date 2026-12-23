@@ -28,8 +28,5 @@
   "engines": {
     "node": ">=14.18.1"
   },
-  "license": "MIT",
-  "dependencies": {
-    "npm": "*"
-  }
+  "license": "MIT"
 }
