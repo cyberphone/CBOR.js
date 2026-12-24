@@ -48,7 +48,6 @@ public class BuildSystem {
     addFile("nesting.js");
     addFile("xyz-encoder.js");
     addFile("xyz-decoder.js");
-    addFile("fallback.js");
     IO.writeFile(browserTestFileName, template);
   }
   public static void main(String[] args) {
