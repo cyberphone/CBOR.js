@@ -38,6 +38,8 @@ export default class CBOR {
   static #SIMPLE_FLOAT32   = 0xfa;
   static #SIMPLE_FLOAT64   = 0xfb;
 
+  static #HEX_DIGITS       = '0123456789abcdef';
+
   // Super class for all CBOR wrappers.
   static #CborObject = class {
 
@@ -604,7 +606,7 @@ export default class CBOR {
     }
 
     internalToString(cborPrinter) {
-      cborPrinter.append(`h'${this.#byteString.toHex()}'`);
+      cborPrinter.append(`h'${CBOR.#bytesToHex(this.#byteString)}'`);
     }
 
     _get() {
@@ -1265,7 +1267,7 @@ export default class CBOR {
       if (this.isSimple()) {
         cborPrinter.append(this.isNaN() ? "NaN" : this.getSign() ? "-Infinity" : "Infinity");
       } else {
-        cborPrinter.append("float'").append(this.#ieee754.toHex()).append("'");
+        cborPrinter.append("float'").append(CBOR.#bytesToHex(this.#ieee754)).append("'");
       }
     }
   
@@ -1390,7 +1392,7 @@ export default class CBOR {
 
     printFloatDetErr(decoded) {
       CBOR.#error("Non-deterministic encoding of floating-point value: " + 
-        CBOR.#twoHex((decoded.length >> 2) + CBOR.#SIMPLE_FLOAT16) + decoded.toHex());
+        CBOR.#twoHex((decoded.length >> 2) + CBOR.#SIMPLE_FLOAT16) + CBOR.#bytesToHex(decoded));
     } 
 
     returnFloat(decoded, f64) {
@@ -2011,7 +2013,7 @@ export default class CBOR {
               case 'u':
                 let u16 = 0;
                 for (let i = 0; i < 4; i++) {
-                  u16 = (u16 << 4) + Uint8Array.fromHex("0" + this.readChar())[0];
+                  u16 = (u16 << 4) + CBOR.#bytesFromHex("0" + this.readChar())[0];
                 }
                 c = String.fromCharCode(u16);
                 break;
@@ -2050,9 +2052,9 @@ export default class CBOR {
         switch (c = this.readChar()) {
           case '\'':
             return CBOR.Bytes(b64 ? 
-              Uint8Array.fromBase64(token.replace(/-/g, '+').replace(/_/g, '/'))
+              CBOR.#bytesFromBase64(token.replace(/-/g, '+').replace(/_/g, '/'))
                                   :
-              Uint8Array.fromHex(token));
+              CBOR.#bytesFromHex(token));
          
           case ' ':
           case '\r':
@@ -2341,7 +2343,57 @@ export default class CBOR {
   }
 
   static #twoHex(byte) {
-    return new Uint8Array([byte]).toHex();
+    return CBOR.#bytesToHex(new Uint8Array([byte]));
+  }
+
+  static #bytesToHex(bytes) {
+    if (typeof bytes.toHex === 'function') {
+      return bytes.toHex();
+    }
+    let hex = '';
+    for (let i = 0; i < bytes.length; i++) {
+      hex += CBOR.#HEX_DIGITS[bytes[i] >> 4] + CBOR.#HEX_DIGITS[bytes[i] & 0x0f];
+    }
+    return hex;
+  }
+
+  static #decodeHex(charCode) {
+    if (charCode >= 0x30 && charCode <= 0x39) return charCode - 0x30;
+    if (charCode >= 0x61 && charCode <= 0x66) return charCode - 0x57;
+    if (charCode >= 0x41 && charCode <= 0x46) return charCode - 0x37;
+    throw new SyntaxError('Invalid hex string');
+  }
+
+  static #bytesFromHex(hex) {
+    if (typeof Uint8Array.fromHex === 'function') {
+      return Uint8Array.fromHex(hex);
+    }
+    if (hex.length & 1) {
+      throw new SyntaxError('Invalid hex string');
+    }
+    let bytes = new Uint8Array(hex.length >> 1);
+    for (let i = 0; i < hex.length; i += 2) {
+      bytes[i >> 1] = (CBOR.#decodeHex(hex.charCodeAt(i)) << 4) +
+                       CBOR.#decodeHex(hex.charCodeAt(i + 1));
+    }
+    return bytes;
+  }
+
+  // atob() is available in browsers and in Node.js >= 16.
+  static #bytesFromBase64(base64) {
+    if (typeof Uint8Array.fromBase64 === 'function') {
+      return Uint8Array.fromBase64(base64);
+    }
+    let padded = base64;
+    if (!padded.includes('=')) {
+      padded += '===='.substring(0, (4 - (padded.length % 4)) % 4);
+    }
+    let binary = atob(padded);
+    let bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
   }
 
   static #cborArgumentCheck(object) {

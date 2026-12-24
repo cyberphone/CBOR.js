@@ -29,6 +29,59 @@ function success() {
   console.log('Test ' + name + ' was successful');
 }
 
+// Fallbacks for Node.js versions without the Uint8Array hex/base64 helpers.
+if (typeof Uint8Array.fromHex !== 'function') {
+  const hexDigits = '0123456789abcdef';
+  const hexValue = c => c >= 0x30 && c <= 0x39 ? c - 0x30 :
+                        c >= 0x61 && c <= 0x66 ? c - 0x57 :
+                        c >= 0x41 && c <= 0x46 ? c - 0x37 : -1;
+  Uint8Array.fromHex = function(hex) {
+    if (hex.length & 1) throw new SyntaxError('Invalid hex string');
+    let bytes = new Uint8Array(hex.length >> 1);
+    for (let i = 0; i < hex.length; i += 2) {
+      let high = hexValue(hex.charCodeAt(i));
+      let low = hexValue(hex.charCodeAt(i + 1));
+      if (high < 0 || low < 0) throw new SyntaxError('Invalid hex string');
+      bytes[i >> 1] = (high << 4) + low;
+    }
+    return bytes;
+  };
+  Uint8Array.prototype.toHex = function() {
+    let hex = '';
+    for (let i = 0; i < this.length; i++) {
+      hex += hexDigits[this[i] >> 4] + hexDigits[this[i] & 0x0f];
+    }
+    return hex;
+  };
+}
+if (typeof Uint8Array.fromBase64 !== 'function') {
+  Uint8Array.fromBase64 = function(base64) {
+    let padded = base64;
+    if (!padded.includes('=')) {
+      padded += '===='.substring(0, (4 - (padded.length % 4)) % 4);
+    }
+    let binary = atob(padded);
+    let bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  };
+  Uint8Array.prototype.toBase64 = function(options) {
+    let binary = '';
+    for (let i = 0; i < this.length; i++) {
+      binary += String.fromCharCode(this[i]);
+    }
+    let base64 = btoa(binary);
+    if (options && options.alphabet === 'base64url') {
+      base64 = base64.replace(/\+/g, '-').replace(/\//g, '_');
+    }
+    if (options && options.omitPadding) {
+      base64 = base64.replace(/=+$/, '');
+    }
+    return base64;
+  };
+}
 let TESTS=[
 
 {name:'base64.js',
@@ -1577,6 +1630,75 @@ let xyz = new XYZDecoder(cbor);
 assertTrue("counter", xyz.counter == 2);
 assertTrue("temperature", xyz.temperature == 53.0001);
 assertTrue("greeting", xyz.greeting == 'Hi!');
+
+success();
+`}
+,
+{name:'fallback.js',
+file:String.raw`// Test of the Uint8Array fallbacks used when hex/base64 helpers are missing
+
+// Simulate Node.js versions without the Uint8Array helpers (issue #4).
+let nativeFromHex = Uint8Array.fromHex;
+let nativeToHex = Uint8Array.prototype.toHex;
+let nativeFromBase64 = Uint8Array.fromBase64;
+let nativeToBase64 = Uint8Array.prototype.toBase64;
+
+function withoutHelpers(run) {
+  Uint8Array.fromHex = undefined;
+  Uint8Array.prototype.toHex = undefined;
+  Uint8Array.fromBase64 = undefined;
+  Uint8Array.prototype.toBase64 = undefined;
+  try {
+    run();
+  } finally {
+    Uint8Array.fromHex = nativeFromHex;
+    Uint8Array.prototype.toHex = nativeToHex;
+    Uint8Array.fromBase64 = nativeFromBase64;
+    Uint8Array.prototype.toBase64 = nativeToBase64;
+  }
+}
+
+withoutHelpers(() => {
+  assertTrue("bytesToString", CBOR.Bytes(new Uint8Array([1, 2])).toString() == "h'0102'");
+  assertTrue("hexParse", CBOR.fromDiagnostic("h'0aFF'").getBytes().join() == "10,255");
+  assertTrue("base64Parse", CBOR.fromDiagnostic("b64'AQID'").getBytes().join() == "1,2,3");
+  assertTrue("base64UrlParse", CBOR.fromDiagnostic("b64'----'").getBytes().join() == "251,239,190");
+  assertTrue("escapeParse", CBOR.fromDiagnostic('"\\u0041"').getString() == 'A');
+  assertTrue("floatNotation", CBOR.decode(new Uint8Array([0xfa, 0x7f, 0x80, 0x00, 0x01])).toString() == "float'7f800001'");
+  try {
+    CBOR.decode(new Uint8Array([0xff]));
+    fail("unsupportedTag");
+  } catch (e) {
+    assertTrue("unsupportedTagException", e instanceof CBOR.Exception);
+    checkException(e, "Unsupported tag: 0xff");
+  }
+  try {
+    CBOR.decode(new Uint8Array([0xfa, 0x3f, 0x80, 0x00, 0x00]));
+    fail("nonDeterministic");
+  } catch (e) {
+    checkException(e, "Non-deterministic encoding of floating-point value: fa3f800000");
+  }
+  try {
+    CBOR.fromDiagnostic("h'0g'");
+    fail("badHex");
+  } catch (e) {
+    checkException(e, "Error in line 1");
+  }
+  try {
+    CBOR.fromDiagnostic("b64'8/T19vf4?fr7/P3+/w'");
+    fail("badBase64");
+  } catch (e) {
+    checkException(e, "Error in line 1");
+  }
+});
+
+if (nativeFromHex) {
+  assertTrue("restored", CBOR.Bytes(new Uint8Array([1, 2])).toString() == "h'0102'");
+  assertTrue("restoredFromHex", Uint8Array.fromHex === nativeFromHex);
+  assertTrue("restoredToHex", Uint8Array.prototype.toHex === nativeToHex);
+  assertTrue("restoredFromBase64", Uint8Array.fromBase64 === nativeFromBase64);
+  assertTrue("restoredToBase64", Uint8Array.prototype.toBase64 === nativeToBase64);
+}
 
 success();
 `}
