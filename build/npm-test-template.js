@@ -13,8 +13,8 @@ function assertFalse(text, bool) {
   if (bool) throw Error("Assertion: " + text);
 }
 
-function success() {
-  console.log('Test ' + name + ' was successful');
+function fail(text) {
+  throw Error("Fail: " + text);
 }
 
 function checkException(exception, expected, check_only) {
@@ -23,6 +23,10 @@ function checkException(exception, expected, check_only) {
   if (!check_only)
     throw Error(`Expected '${expected}', got '${exception.toString()}'`)
   return false
+}
+
+function success() {
+  console.log('Test ' + name + ' was successful');
 }
 
 let TESTS=[
