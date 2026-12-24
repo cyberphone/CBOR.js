@@ -115,12 +115,4 @@ while remaining faithful to the native CBOR representation.
 |Android/Java|https://github.com/cyberphone/android-cbor|
 |Python 3|https://github.com/cyberphone/CBOR.py#main
 
-Updated: 2026-04-09
-
-
-
-
-
-
-
-
+Updated: 2026-12-23

@@ -16,7 +16,7 @@
 class CBOR {
 
   static get version() {
-    return "1.0.23";
+    return "1.0.24";
   }
 
   static #MT_UNSIGNED      = 0x00;
