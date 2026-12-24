@@ -12,6 +12,71 @@
 
 'use strict';
 
+// Polyfill for the ES2025 Uint8Array hex/base64 helpers, which earlier
+// Node.js versions do not provide (issue #4).  The definitions stay outside
+// the CBOR object so that programs importing cbor-core can use them too.
+
+if (typeof Uint8Array.fromHex !== 'function') {
+  const hexValue = c => c >= 0x30 && c <= 0x39 ? c - 0x30 :
+                        c >= 0x61 && c <= 0x66 ? c - 0x57 :
+                        c >= 0x41 && c <= 0x46 ? c - 0x37 : -1;
+  Uint8Array.fromHex = function(hex) {
+    if (hex.length & 1) throw new SyntaxError('Invalid hex string');
+    let bytes = new Uint8Array(hex.length >> 1);
+    for (let i = 0; i < hex.length; i += 2) {
+      let high = hexValue(hex.charCodeAt(i));
+      let low = hexValue(hex.charCodeAt(i + 1));
+      if (high < 0 || low < 0) throw new SyntaxError('Invalid hex string');
+      bytes[i >> 1] = (high << 4) + low;
+    }
+    return bytes;
+  };
+}
+
+if (typeof Uint8Array.prototype.toHex !== 'function') {
+  const hexDigits = '0123456789abcdef';
+  Uint8Array.prototype.toHex = function() {
+    let hex = '';
+    for (let i = 0; i < this.length; i++) {
+      hex += hexDigits[this[i] >> 4] + hexDigits[this[i] & 0x0f];
+    }
+    return hex;
+  };
+}
+
+if (typeof Uint8Array.fromBase64 !== 'function') {
+  // atob() is available in browsers and in Node.js >= 16.
+  Uint8Array.fromBase64 = function(base64) {
+    let padded = base64;
+    if (!padded.includes('=')) {
+      padded += '===='.substring(0, (4 - (padded.length % 4)) % 4);
+    }
+    let binary = atob(padded);
+    let bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  };
+}
+
+if (typeof Uint8Array.prototype.toBase64 !== 'function') {
+  Uint8Array.prototype.toBase64 = function(options) {
+    let binary = '';
+    for (let i = 0; i < this.length; i++) {
+      binary += String.fromCharCode(this[i]);
+    }
+    let base64 = btoa(binary);
+    if (options && options.alphabet === 'base64url') {
+      base64 = base64.replace(/\+/g, '-').replace(/\//g, '_');
+    }
+    if (options && options.omitPadding) {
+      base64 = base64.replace(/=+$/, '');
+    }
+    return base64;
+  };
+}
+
 // Single global static object.
 export default class CBOR {
 
