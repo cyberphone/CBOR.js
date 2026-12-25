@@ -349,7 +349,7 @@ export default class CBOR {
     }
     
     encode() {
-      return CBOR.#encodeIntegerOrTag(CBOR.#MT_UNSIGNED, this.#value);
+      return CBOR.#addToHex(CBOR.#encodeIntegerOrTag(CBOR.#MT_UNSIGNED, this.#value));
     }
 
     internalToString(cborPrinter) {
@@ -499,8 +499,9 @@ export default class CBOR {
     }
     
     encode() {
-      return CBOR.#addArrays(new Uint8Array([(this.#encoded.length >> 2) + CBOR.#SIMPLE_FLOAT16]),
-                             this.#encoded);
+      return CBOR.#addToHex(
+        CBOR.#addArrays(new Uint8Array([(this.#encoded.length >> 2) + CBOR.#SIMPLE_FLOAT16]),
+                        this.#encoded));
     }
 
     internalToString(cborPrinter) {
@@ -563,7 +564,8 @@ export default class CBOR {
     
     encode() {
       let utf8 = new TextEncoder().encode(this.#textString);
-      return CBOR.#addArrays(CBOR.#encodeTagAndN(CBOR.#MT_STRING, utf8.length), utf8);
+      return CBOR.#addToHex(
+        CBOR.#addArrays(CBOR.#encodeTagAndN(CBOR.#MT_STRING, utf8.length), utf8));
     }
 
     internalToString(cborPrinter) {
@@ -605,8 +607,9 @@ export default class CBOR {
     }
     
     encode() {
-      return CBOR.#addArrays(CBOR.#encodeTagAndN(CBOR.#MT_BYTES, this.#byteString.length), 
-                             this.#byteString);
+      return CBOR.#addToHex(
+        CBOR.#addArrays(CBOR.#encodeTagAndN(CBOR.#MT_BYTES, this.#byteString.length), 
+                        this.#byteString));
     }
 
     internalToString(cborPrinter) {
@@ -631,7 +634,8 @@ export default class CBOR {
     }
     
     encode() {
-      return new Uint8Array([this.#value ? CBOR.#SIMPLE_TRUE : CBOR.#SIMPLE_FALSE]);
+      return CBOR.#addToHex(
+        new Uint8Array([this.#value ? CBOR.#SIMPLE_TRUE : CBOR.#SIMPLE_FALSE]));
     }
 
     internalToString(cborPrinter) {
@@ -649,7 +653,7 @@ export default class CBOR {
   static Null = class extends CBOR.#CborObject {
     
     encode() {
-      return new Uint8Array([CBOR.#SIMPLE_NULL]);
+      return CBOR.#addToHex(new Uint8Array([CBOR.#SIMPLE_NULL]));
     }
 
     internalToString(cborPrinter) {
@@ -713,7 +717,7 @@ export default class CBOR {
       this._objects.forEach(object => {
         header = CBOR.#addArrays(header, object.encode());
       });
-      return header;
+      return CBOR.#addToHex(header);
     }
 
     encodeAsSequence() {
@@ -909,7 +913,7 @@ export default class CBOR {
         encoded = CBOR.#addArrays(encoded, 
                                   CBOR.#addArrays(entry.encodedKey, entry.object.encode()));
       });
-      return encoded;
+      return CBOR.#addToHex(encoded);
     }
 
     internalToString(cborPrinter) {
@@ -1055,8 +1059,9 @@ export default class CBOR {
     }
 
     encode() {
-      return CBOR.#addArrays(CBOR.#encodeIntegerOrTag(CBOR.#MT_TAG, this._tagNumber),
-                             this._object.encode());
+      return CBOR.#addToHex(
+        CBOR.#addArrays(CBOR.#encodeIntegerOrTag(CBOR.#MT_TAG, this._tagNumber),
+                        this._object.encode()));
     }
 
     internalToString(cborPrinter) {
@@ -1125,7 +1130,7 @@ export default class CBOR {
     }
 
     encode() {
-      return CBOR.#encodeTagAndN(CBOR.#MT_SIMPLE, this.#value);
+      return CBOR.#addToHex(CBOR.#encodeTagAndN(CBOR.#MT_SIMPLE, this.#value));
     }
 
     internalToString(cborPrinter) {
@@ -1264,7 +1269,8 @@ export default class CBOR {
     }
 
     encode() {
-      return CBOR.#addArrays(new Uint8Array([0xf9 + (this.#ieee754.length >> 2)]), this.#ieee754);
+      return CBOR.#addToHex(
+        CBOR.#addArrays(new Uint8Array([0xf9 + (this.#ieee754.length >> 2)]), this.#ieee754));
     }
 
     internalToString(cborPrinter) {  
@@ -1538,7 +1544,7 @@ export default class CBOR {
           return CBOR.Int(~bigN);
     
         case CBOR.#MT_BYTES:
-          return CBOR.Bytes(this.readBytes(this.rangeLimitedBigInt(bigN)));
+          return CBOR.Bytes(CBOR.#addToHex(this.readBytes(this.rangeLimitedBigInt(bigN))));
     
         case CBOR.#MT_STRING:
           return CBOR.String(new TextDecoder('utf-8', {fatal: true}).decode(
@@ -1731,7 +1737,7 @@ export default class CBOR {
             } while (this.continueList('>'));
           }
           this.scanFor(">");
-          return CBOR.Bytes(sequence);
+          return CBOR.Bytes(CBOR.#addToHex(sequence));
   
         case '[':
           let array = CBOR.Array();
@@ -2035,7 +2041,7 @@ export default class CBOR {
 
           case '\'':
             if (byteString) {
-              return CBOR.Bytes(new TextEncoder().encode(s));
+              return CBOR.Bytes(CBOR.#addToHex(new TextEncoder().encode(s)));
             }
             break;
           
@@ -2357,6 +2363,23 @@ export default class CBOR {
     return hex;
   }
 
+  // Makes "cbor.toHex()" work for the byte arrays that CBOR.js returns, also when
+  // there is no built-in method. "Uint8Array" itself is not changed.
+  static #addToHex(byteArray) {
+    if (!CBOR.#NATIVE_HEX_AND_B64) {
+      Object.defineProperty(byteArray, 'toHex', CBOR.#TO_HEX_PROPERTY);
+    }
+    return byteArray;
+  }
+
+  static #TO_HEX_PROPERTY = {
+    value: function() {
+      return CBOR.#toHex(this);
+    },
+    writable: true,
+    configurable: true
+  };
+
   static #fromHex(hex) {
     if (CBOR.#NATIVE_HEX_AND_B64) {
       return Uint8Array.fromHex(hex);
@@ -2368,7 +2391,7 @@ export default class CBOR {
     for (let q = 0; q < result.length; q++) {
       result[q] = parseInt(hex.substring(q * 2, q * 2 + 2), 16);
     }
-    return result;
+    return CBOR.#addToHex(result);
   }
 
   static #BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -2396,7 +2419,7 @@ export default class CBOR {
         result[index++] = bits >> bitCount;
       }
     }
-    return result;
+    return CBOR.#addToHex(result);
   }
 
   static #twoHex(byte) {
