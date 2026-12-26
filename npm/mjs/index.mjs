@@ -12,6 +12,10 @@
 
 'use strict';
 
+if (typeof Uint8Array.fromHex !== 'function') {
+  throw Error("JS runtime lacks 'Uint8Array.fromHex()' support");
+}
+
 // Single global static object.
 export default class CBOR {
 
