@@ -20,7 +20,7 @@ if (typeof Uint8Array.fromHex !== 'function') {
 export default class CBOR {
 
   static get version() {
-    return "1.0.24";
+    return "1.0.25";
   }
 
   static #MT_UNSIGNED      = 0x00;

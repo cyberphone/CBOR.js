@@ -110,3 +110,6 @@ Fixed a regression bug in README.md due to chnges in 1.0.22
 
 2026-12-23 1.0.24
 Removed unessesary dependencies in the NPM release
+
+2026-12-25 1.0.25
+Node.js < V25.0.0 will throw exceptions 
