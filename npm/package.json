@@ -12,8 +12,10 @@
     "RFC8949",
     "Deterministic, API"
   ],
+  "types": "./index.d.ts",
   "exports": {
     ".": {
+      "types": "./index.d.ts",
       "import": "./mjs/index.mjs",
       "require": "./cjs/index.cjs"
     }
